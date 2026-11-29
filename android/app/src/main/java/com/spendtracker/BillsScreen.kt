@@ -168,11 +168,11 @@ private fun BillDialog(vm: AppViewModel, item: CcBill, onDismiss: () -> Unit) {
                 }
                 if (amount != null && rate != null && !isZero) {
                     Text(
-                        "Reward: ${inr(RewardMath.billReward(amount, rate, adhoc ?: 0.0))} at ${pctOfRate(rate)}",
+                        "Reward: ${inr(RewardMath.billReward(amount, rate, adhoc ?: 0.0, RewardMath.txnLimitOf(s.rewards, method)))} at ${pctOfRate(rate)}",
                         color = Brand.Green, fontWeight = FontWeight.SemiBold,
                     )
                 }
-                if (!isZero && method in RewardMath.cappedMethods) {
+                if (!isZero && RewardMath.monthlyLimitOf(s.rewards, method) == null && method in RewardMath.cappedMethods) {
                     Text(
                         "Capped at ${inr(RewardMath.DEBIT_CAP)} per month for this method (applied in the monthly total).",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,

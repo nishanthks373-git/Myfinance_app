@@ -71,9 +71,8 @@ function dayStr_(v) {                 // Date | string -> 'yyyy-MM-dd' (or '')
   return v === '' || v == null ? '' : String(v);
 }
 
-function monthToDate_(key) {          // 'yyyy-MM' -> Date (1st of month, noon to dodge DST edges)
-  const p = key.split('-');
-  return new Date(Number(p[0]), Number(p[1]) - 1, 1, 12, 0, 0);
+function monthToDate_(key) {          // 'yyyy-MM' -> Date at 00:00 on the 1st (a whole-number date, so SUMIF on the date matches)
+  return Utilities.parseDate(key + '-01', tz_(), 'yyyy-MM-dd');
 }
 
 function dayToDate_(s) {              // 'yyyy-MM-dd' -> Date
@@ -108,7 +107,11 @@ function getState_(month) {
   const rewVals = ss.getSheetByName(REW).getDataRange().getValues();
   const rewards = rewVals
     .filter(r => String(r[0]).trim() !== '' && num_(r[1]) !== null)
-    .map(r => ({ name: String(r[0]).trim(), rate: Number(r[1]) }));
+    .map(r => ({
+      name: String(r[0]).trim(), rate: Number(r[1]),
+      perTxnLimit: num_(r[2]) > 0 ? Number(r[2]) : null,      // Rewards col C (optional)
+      monthlyLimit: num_(r[3]) > 0 ? Number(r[3]) : null,     // Rewards col D (optional)
+    }));
 
   // Monthly Expenses
   const es = ss.getSheetByName(EXP);
@@ -365,6 +368,11 @@ function setRate_(req) {
   if (!name) throw new Error('Method name is required');
   if (isNaN(rate) || rate < 0 || rate > 1) throw new Error('Rate must be between 0% and 100%');
 
+  const lim_ = v => { if (v === null || v === undefined || v === '') return ''; const n = Number(v); if (isNaN(n) || n < 0) throw new Error('Limits must be 0 or more'); return n > 0 ? n : ''; };
+  const perTxn = lim_(req.perTxnLimit), monthly = lim_(req.monthlyLimit);
+  if (String(sh.getRange(1, 3).getValue()).trim() === '') sh.getRange(1, 3).setValue('Per transaction limit (₹)');
+  if (String(sh.getRange(1, 4).getValue()).trim() === '') sh.getRange(1, 4).setValue('Monthly limit (₹)');
+
   const last = lastDataRow_(sh, 1);
   const names = sh.getRange(1, 1, last, 1).getValues();
   let target = -1;
@@ -377,9 +385,13 @@ function setRate_(req) {
     sh.getRange(row, 1).setValue(name);
     sh.getRange(row, 2).setValue(rate);
     target = row;
+    sh.getRange(row, 3).setValue(perTxn);
+    sh.getRange(row, 4).setValue(monthly);
   } else {
     if (target === -1) throw new Error('Method "' + name + '" not found in the Rewards tab');
     sh.getRange(target, 2).setValue(rate);
+    sh.getRange(target, 3).setValue(perTxn);
+    sh.getRange(target, 4).setValue(monthly);
   }
   SpreadsheetApp.flush();
   return { ok: true, row: target };
@@ -498,7 +510,14 @@ function ensureBillAdhoc_(sh) {
   const formulas = fr.getFormulas();
   for (let i = 0; i < formulas.length; i++) {
     const f = formulas[i][0];
-    if (f && !/\bG\d+/i.test(f)) formulas[i][0] = f + '+N(G' + (i + 2) + ')';
+    if (f && !/\bG\d+/i.test(f)) {
+      const r = i + 2;
+      const m = f.match(/^=IFERROR\((.*),\s*"No Bill"\)$/);
+      // keep "No Bill" as text: add the extra reward inside the IFERROR, never onto the text result
+      formulas[i][0] = m
+        ? '=IFERROR(' + m[1] + '+N(G' + r + '),"No Bill")'
+        : '=LET(x,' + f.slice(1) + ',IF(ISNUMBER(x),x+N(G' + r + '),x))';
+    }
   }
   fr.setFormulas(formulas);
   SpreadsheetApp.flush();

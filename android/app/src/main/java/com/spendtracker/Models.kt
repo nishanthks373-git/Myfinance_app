@@ -1,6 +1,6 @@
 package com.spendtracker
 
-data class Reward(val name: String, val rate: Double)
+data class Reward(val name: String, val rate: Double, val perTxnLimit: Double? = null, val monthlyLimit: Double? = null)
 
 /** One row of the "Monthly Expenses" tab. row == -1 means a placeholder for a month not started in the sheet yet. */
 data class Expense(

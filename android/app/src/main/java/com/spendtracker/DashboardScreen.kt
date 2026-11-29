@@ -154,16 +154,22 @@ fun DashboardScreen(vm: AppViewModel, onNavigate: (Int) -> Unit) {
                             )
                             exps.forEach { e ->
                                 val a = e.amount ?: 0.0
-                                val r = e.actual ?: RewardMath.expenseReward(a, e.rate ?: RewardMath.rateOf(s.rewards, e.mode) ?: 0.0, e.adhoc)
+                                val r = e.actual ?: RewardMath.expenseReward(a, e.rate ?: RewardMath.rateOf(s.rewards, e.mode) ?: 0.0, e.adhoc, RewardMath.txnLimitOf(s.rewards, e.mode))
                                 PaymentLine(e.utility.trim(), listOf(e.paidBy, e.paidOn).filter { it.isNotBlank() }.joinToString(" · "), a, r)
                             }
                             bills.forEach { b ->
                                 val a = b.amount ?: 0.0
-                                val r = b.actual ?: RewardMath.billReward(a, b.rate ?: RewardMath.rateOf(s.rewards, b.method) ?: 0.0, b.adhoc)
+                                val r = b.actual ?: RewardMath.billReward(a, b.rate ?: RewardMath.rateOf(s.rewards, b.method) ?: 0.0, b.adhoc, RewardMath.txnLimitOf(s.rewards, b.method))
                                 PaymentLine(b.card.trim(), "Card bill", a, r)
                             }
                         }
-                        if (row.method in RewardMath.cappedMethods) {
+                        val ml = RewardMath.monthlyLimitOf(s.rewards, row.method)
+                        if (ml != null) {
+                            Text(
+                                "Monthly return limit of ${inr(ml)} applies to this method.",
+                                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (row.method in RewardMath.cappedMethods) {
                             Text(
                                 "Card-bill cashback on this method is capped at ${inr(RewardMath.DEBIT_CAP)} per month, same as your sheet.",
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,

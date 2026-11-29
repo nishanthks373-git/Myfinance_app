@@ -70,3 +70,6 @@ Starting a new month: the first payment you mark copies the previous month's blo
   the authoring environment. If Android Studio offers an upgrade, accepting it is fine.
 - Command-line build (needs the Android SDK installed): in `android/`, run `gradlew.bat assembleDebug`
   on Windows (or `./gradlew assembleDebug`). The APK lands in `app/build/outputs/apk/debug/`.
+
+## Return limits (optional)
+In Cards → Rates, each payment method can have a *max return per transaction* and/or a *max return per month* (sheet: Rewards columns C and D). Blank = no limit. Per-transaction caps the base return of each payment (extra reward is added on top); the monthly limit caps the method's total for the month and replaces the old built-in ₹2000 cap for HDFC Rewards Debit/Debit2 once set.

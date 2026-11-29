@@ -87,8 +87,8 @@ object Api {
     }
 
     /** rate is a fraction (0.05 = 5%). create = true adds a new payment method. */
-    suspend fun setRate(url: String, token: String, name: String, rate: Double, create: Boolean) {
-        call(url, req(token, "setRate").put("name", name).put("rate", rate).put("create", create))
+    suspend fun setRate(url: String, token: String, name: String, rate: Double, perTxn: Double?, monthly: Double?, create: Boolean) {
+        call(url, req(token, "setRate").put("name", name).put("rate", rate).put("perTxnLimit", perTxn ?: JSONObject.NULL).put("monthlyLimit", monthly ?: JSONObject.NULL).put("create", create))
     }
 
     suspend fun updateCardField(url: String, token: String, card: String, field: String, value: String) {
@@ -117,7 +117,7 @@ object Api {
     private fun JSONArray.strs(): List<String> = (0 until length()).map { optString(it, "") }
 
     private fun parseState(j: JSONObject): SheetState {
-        val rewards = j.getJSONArray("rewards").objs().map { Reward(it.getString("name"), it.getDouble("rate")) }
+        val rewards = j.getJSONArray("rewards").objs().map { Reward(it.getString("name"), it.getDouble("rate"), it.optDouble("perTxnLimit").takeIf { v -> !v.isNaN() && v > 0 }, it.optDouble("monthlyLimit").takeIf { v -> !v.isNaN() && v > 0 }) }
         val expenses = j.getJSONArray("expenses").objs().map {
             Expense(
                 row = it.getInt("row"), utility = it.optString("utility"), paidBy = it.optString("paidBy"),

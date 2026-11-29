@@ -222,7 +222,7 @@ private fun ExpenseDialog(vm: AppViewModel, item: Expense?, isNew: Boolean, onDi
                 )
                 if (amount != null && rate != null) {
                     Text(
-                        "Reward: ${inr(RewardMath.expenseReward(amount, rate, adhoc ?: 0.0))} at ${pctOfRate(rate)}",
+                        "Reward: ${inr(RewardMath.expenseReward(amount, rate, adhoc ?: 0.0, RewardMath.txnLimitOf(s.rewards, mode)))} at ${pctOfRate(rate)}",
                         color = Brand.Green, fontWeight = FontWeight.SemiBold,
                     )
                 }

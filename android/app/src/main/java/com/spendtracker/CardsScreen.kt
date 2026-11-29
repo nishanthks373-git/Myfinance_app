@@ -101,7 +101,14 @@ fun CardsScreen(vm: AppViewModel) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Avatar(r.name, Brand.colorFor(r.name))
                                     Spacer(Modifier.width(12.dp))
-                                    Text(r.name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(r.name, fontWeight = FontWeight.Bold)
+                                        val lims = listOfNotNull(
+                                            r.perTxnLimit?.let { "max ${inr(it)}/txn" },
+                                            r.monthlyLimit?.let { "max ${inr(it)}/month" },
+                                        )
+                                        if (lims.isNotEmpty()) Text(lims.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     Pill(pctOfRate(r.rate), Brand.rateColor(r.rate), filled = true)
                                     Spacer(Modifier.width(8.dp))
                                     Icon(Icons.Default.Edit, contentDescription = "Edit rate", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -247,8 +254,13 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var pctText by remember { mutableStateOf(existing?.let { ratePctText(it.rate) } ?: "") }
     val pct = pctText.toDoubleOrNull()
+    var txnText by remember { mutableStateOf(existing?.perTxnLimit?.let { ratePctText(it) } ?: "") }
+    var monthText by remember { mutableStateOf(existing?.monthlyLimit?.let { ratePctText(it) } ?: "") }
+    val txn = txnText.trim().toDoubleOrNull()
+    val monthly = monthText.trim().toDoubleOrNull()
+    val limitsOk = (txnText.isBlank() || (txn != null && txn >= 0.0)) && (monthText.isBlank() || (monthly != null && monthly >= 0.0))
     val nameTaken = existing == null && s.rewards.any { it.name.equals(name.trim(), ignoreCase = true) }
-    val valid = name.isNotBlank() && pct != null && pct >= 0.0 && pct <= 100.0 && !nameTaken
+    val valid = name.isNotBlank() && pct != null && pct >= 0.0 && pct <= 100.0 && !nameTaken && limitsOk
 
     AlertDialog(
         onDismissRequest = { if (!vm.busy) onDismiss() },
@@ -263,6 +275,21 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                     value = pctText, onValueChange = { pctText = it }, label = { Text("Return % (e.g. 2.5)") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = txnText, onValueChange = { txnText = it }, label = { Text("Max return per transaction ₹ (optional)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = monthText, onValueChange = { monthText = it }, label = { Text("Max return per month ₹ (optional)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Leave blank for no limit. A per-transaction limit caps the return of each payment (your extra reward is added on top); " +
+                        "a monthly limit caps the method's total return for the month.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (existing != null) {
                     Box(
@@ -284,7 +311,7 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 if (vm.busy) "Saving…" else if (existing == null) "Add to sheet" else "Update in sheet",
                 enabled = valid && !vm.busy,
             ) {
-                vm.setRate(name.trim(), pct!! / 100.0, existing == null) { ok -> if (ok) onDismiss() }
+                vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, existing == null) { ok -> if (ok) onDismiss() }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") } },
