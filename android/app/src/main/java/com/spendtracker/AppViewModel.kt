@@ -135,9 +135,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Api.clearBill(scriptUrl, token, month.toString(), row, card)
         }
 
-    fun setRate(name: String, rate: Double, perTxn: Double?, monthly: Double?, create: Boolean, onResult: (Boolean) -> Unit) =
+    fun setRate(name: String, rate: Double, perTxn: Double?, monthly: Double?, create: Boolean, scope: String, onResult: (Boolean) -> Unit) =
         act(if (create) "Method added to your sheet" else "Rate updated in your sheet", onResult) {
-            Api.setRate(scriptUrl, token, name, rate, perTxn, monthly, create)
+            Api.setRate(scriptUrl, token, name, rate, perTxn, monthly, create, scope, java.time.YearMonth.now().toString())
         }
 
     fun editCardField(card: String, field: String, value: String, onResult: (Boolean) -> Unit) =

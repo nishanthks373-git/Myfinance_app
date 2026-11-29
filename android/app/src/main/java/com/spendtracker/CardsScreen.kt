@@ -254,8 +254,9 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var pctText by remember { mutableStateOf(existing?.let { ratePctText(it.rate) } ?: "") }
     val pct = pctText.toDoubleOrNull()
-    var txnText by remember { mutableStateOf(existing?.perTxnLimit?.let { ratePctText(it) } ?: "") }
-    var monthText by remember { mutableStateOf(existing?.monthlyLimit?.let { ratePctText(it) } ?: "") }
+    var txnText by remember { mutableStateOf(existing?.perTxnLimit?.let { trimNum(it) } ?: "") }
+    var monthText by remember { mutableStateOf(existing?.monthlyLimit?.let { trimNum(it) } ?: "") }
+    var confirmScope by remember { mutableStateOf(false) }
     val txn = txnText.trim().toDoubleOrNull()
     val monthly = monthText.trim().toDoubleOrNull()
     val limitsOk = (txnText.isBlank() || (txn != null && txn >= 0.0)) && (monthText.isBlank() || (monthly != null && monthly >= 0.0))
@@ -297,8 +298,7 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                             .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp),
                     ) {
                         Text(
-                            "This changes the return % of every row in your sheet that uses \"${existing.name}\", " +
-                                "including past months.",
+                            "You'll be asked whether this applies going forward or to all history.",
                             fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
@@ -311,11 +311,37 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 if (vm.busy) "Saving…" else if (existing == null) "Add to sheet" else "Update in sheet",
                 enabled = valid && !vm.busy,
             ) {
-                vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, existing == null) { ok -> if (ok) onDismiss() }
+                if (existing == null) {
+                    vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, true, "all") { ok -> if (ok) onDismiss() }
+                } else confirmScope = true
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") } },
     )
+
+    if (confirmScope && existing != null) {
+        val monthLabel = java.time.YearMonth.now().format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+        fun apply(scope: String) = vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, false, scope) { ok ->
+            confirmScope = false; if (ok) onDismiss()
+        }
+        AlertDialog(
+            onDismissRequest = { if (!vm.busy) confirmScope = false },
+            title = { Text("Apply this change to…") },
+            text = {
+                Text(
+                    "Going forward: from $monthLabel onward. Earlier months keep their old rate and limits.\n\n" +
+                        "All history: every month, past and future, is recalculated with the new rate and limits.",
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { apply("forward") }
+                    TextButton(onClick = { apply("all") }, enabled = !vm.busy) { Text("All history") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") } },
+        )
+    }
 }
 
 @Composable

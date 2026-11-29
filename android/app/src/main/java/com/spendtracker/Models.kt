@@ -1,6 +1,8 @@
 package com.spendtracker
 
-data class Reward(val name: String, val rate: Double, val perTxnLimit: Double? = null, val monthlyLimit: Double? = null)
+data class Reward(val name: String, val rate: Double, val perTxnLimit: Double? = null, val monthlyLimit: Double? = null,
+    /** Rate and limits that apply to the month being viewed (differ from the above when changed "going forward"). */
+    val effRate: Double = rate, val effTxn: Double? = perTxnLimit, val effMonthly: Double? = monthlyLimit)
 
 /** One row of the "Monthly Expenses" tab. row == -1 means a placeholder for a month not started in the sheet yet. */
 data class Expense(

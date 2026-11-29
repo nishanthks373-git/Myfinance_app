@@ -18,6 +18,7 @@ const SECRET = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
 const EXP = 'Monthly Expenses';
 const BILL = 'CC bill';
 const REW = 'Rewards';
+const HIST = 'Rewards History';   // old rates/limits kept for past months when a change is made "going forward"
 const CARDS = 'Card list';
 
 function doGet() {
@@ -98,6 +99,38 @@ function validateRow_(sh, row, month, name) {
   }
 }
 
+/* ---------- rate / limit history ---------- */
+
+function histSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(HIST);
+  if (!sh) {
+    sh = ss.insertSheet(HIST);
+    sh.getRange(1, 1, 1, 5).setValues([['Method', 'Applied to months before', 'Return rate', 'Per transaction limit (₹)', 'Monthly limit (₹)']]);
+  }
+  return sh;
+}
+
+function histRows_() {
+  const v = histSheet_().getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim() === '' || !(v[i][1] instanceof Date)) continue;
+    out.push({ row: i + 1, name: String(v[i][0]).trim(), until: v[i][1].getTime(), rate: Number(v[i][2]) || 0,
+               txn: Number(v[i][3]) || 0, monthly: Number(v[i][4]) || 0 });
+  }
+  return out;
+}
+
+/** Rate and limits that apply to a given month ('yyyy-MM'): the earliest history entry that ends after it, else the current values. */
+function effective_(rw, hist, month) {
+  const start = Utilities.parseDate(month + '-01', tz_(), 'yyyy-MM-dd').getTime();
+  let best = null;
+  hist.forEach(h => { if (h.name === rw.name && h.until > start && (!best || h.until < best.until)) best = h; });
+  if (best) return { eRate: best.rate, eTxn: best.txn > 0 ? best.txn : null, eMonthly: best.monthly > 0 ? best.monthly : null };
+  return { eRate: rw.rate, eTxn: rw.perTxnLimit, eMonthly: rw.monthlyLimit };
+}
+
 /* ---------- state ---------- */
 
 function getState_(month) {
@@ -112,6 +145,9 @@ function getState_(month) {
       perTxnLimit: num_(r[2]) > 0 ? Number(r[2]) : null,      // Rewards col C (optional)
       monthlyLimit: num_(r[3]) > 0 ? Number(r[3]) : null,     // Rewards col D (optional)
     }));
+
+  const hist = histRows_();
+  rewards.forEach(rw => Object.assign(rw, effective_(rw, hist, month)));
 
   // Monthly Expenses
   const es = ss.getSheetByName(EXP);
@@ -377,6 +413,27 @@ function setRate_(req) {
   const names = sh.getRange(1, 1, last, 1).getValues();
   let target = -1;
   for (let i = 0; i < names.length; i++) if (String(names[i][0]).trim().toLowerCase() === name.toLowerCase()) { target = i + 1; break; }
+
+  const scope = req.scope === 'forward' ? 'forward' : 'all';
+  if (!req.create && target !== -1) {
+    const hs = histSheet_();
+    const old = sh.getRange(target, 2, 1, 3).getValues()[0];
+    const oldRate = Number(old[0]) || 0, oldTxn = Number(old[1]) || 0, oldMonthly = Number(old[2]) || 0;
+    const changed = oldRate !== rate || oldTxn !== (Number(perTxn) || 0) || oldMonthly !== (Number(monthly) || 0);
+    if (scope === 'forward') {
+      if (changed) {
+        const from = /^\d{4}-\d{2}$/.test(String(req.fromMonth || '')) ? req.fromMonth : Utilities.formatDate(new Date(), tz_(), 'yyyy-MM');
+        const until = Utilities.parseDate(from + '-01', tz_(), 'yyyy-MM-dd');
+        const exists = histRows_().some(h => h.name === name && h.until === until.getTime());
+        // If this month already has an entry, it holds the real older values, so keep it.
+        if (!exists) hs.appendRow([name, until, oldRate, oldTxn || '', oldMonthly || '']);
+        hs.getRange(hs.getLastRow(), 2).setNumberFormat('yyyy/mm/dd');
+      }
+    } else {
+      // All history: the new values apply to every month, so earlier "going forward" snapshots are dropped.
+      histRows_().filter(h => h.name === name).sort((a, b) => b.row - a.row).forEach(h => hs.deleteRow(h.row));
+    }
+  }
 
   if (req.create) {
     if (target !== -1) throw new Error('A method called "' + name + '" already exists');

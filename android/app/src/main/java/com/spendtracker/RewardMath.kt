@@ -30,11 +30,11 @@ object RewardMath {
     fun billReward(amount: Double, rate: Double, adhoc: Double = 0.0, limit: Double? = null): Double =
         capTxn(floor(amount / 100.0) * rate * 100.0, limit) + adhoc
 
-    fun rateOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.rate
+    fun rateOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.effRate
 
-    fun txnLimitOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.perTxnLimit
+    fun txnLimitOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.effTxn
 
-    fun monthlyLimitOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.monthlyLimit
+    fun monthlyLimitOf(rewards: List<Reward>, method: String): Double? = rewards.firstOrNull { it.name == method }?.effMonthly
 
     fun summarize(s: SheetState): Summary {
         val spend = LinkedHashMap<String, Double>()
