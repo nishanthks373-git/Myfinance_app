@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -278,10 +280,21 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 Text("Going forward: from $monthLabel onward. Earlier months keep their old rate and limits.")
                 Text("All history: every month, past and future, is recalculated with the new rate and limits.")
                 vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                Spacer(Modifier.height(4.dp))
-                PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { applyScope("forward") }
-                OutlinedButton(onClick = { applyScope("all") }, enabled = !vm.busy) { Text("All history") }
-                TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { applyScope("forward") }, enabled = !vm.busy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) { Text(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)") }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { applyScope("all") }, enabled = !vm.busy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) { Text(if (vm.busy) "Saving…" else "All history") }
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = { confirmScope = false }, enabled = !vm.busy,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) { Text("Back") }
             }
         }) else ({
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
