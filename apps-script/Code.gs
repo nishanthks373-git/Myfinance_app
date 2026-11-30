@@ -431,7 +431,7 @@ function setRate_(req) {
       }
     } else {
       // All history: the new values apply to every month, so earlier "going forward" snapshots are dropped.
-      histRows_().filter(h => h.name === name).sort((a, b) => b.row - a.row).forEach(h => hs.deleteRow(h.row));
+      histRows_().filter(h => h.name.toLowerCase() === name.toLowerCase()).forEach(h => hs.getRange(h.row, 1, 1, 5).clearContent());   // cleared, not deleted: blank rows are ignored
     }
   }
 
