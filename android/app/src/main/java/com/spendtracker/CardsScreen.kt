@@ -91,9 +91,8 @@ fun CardsScreen(vm: AppViewModel) {
                                     .background(MaterialTheme.colorScheme.primaryContainer).padding(12.dp),
                             ) {
                                 Text(
-                                    "Tap a method to change its return %. Every row in your sheet looks the rate up " +
-                                        "from here, so changing it also changes past months. To start a new rate " +
-                                        "only from now on, add a new method instead.",
+                                    "Tap a method to change its return % or limits. You'll choose whether the change " +
+                                        "applies going forward or to all history.",
                                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
@@ -206,6 +205,21 @@ fun CardsScreen(vm: AppViewModel) {
 
                     else -> {
                         val dues = s.dues.filter { it.card.contains(query, ignoreCase = true) }
+                        item {
+                            val feeCol = s.cardHeader.indexOfFirst { it.trim().equals("Annual fees", ignoreCase = true) }
+                            val totalLimit = s.dues.sumOf { it.limit ?: 0.0 }
+                            // Annual fee cells look like "500(1.5lakhs)": take the leading number.
+                            val totalFees = if (feeCol < 0) 0.0 else s.cards.sumOf { row ->
+                                Regex("^\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)").find(row.getOrNull(feeCol) ?: "")
+                                    ?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+                            }
+                            AppCard(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    Stat("Total card limit", inr(totalLimit), Brand.Green)
+                                    Stat("Yearly fees", inr(totalFees), Brand.Orange)
+                                }
+                            }
+                        }
                         items(dues) { d ->
                             AppCard(Modifier.fillMaxWidth(), onClick = { editDue = d }) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
