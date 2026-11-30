@@ -28,6 +28,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
+    /** Last save error, so dialogs can show it (snackbars hide behind dialogs). */
+    var lastError by mutableStateOf<String?>(null)
 
     var skipped by mutableStateOf(Skips.all(app))
         private set
@@ -94,6 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun act(done: String, onResult: (Boolean) -> Unit, block: suspend () -> Unit) {
         viewModelScope.launch {
             busy = true
+            lastError = null
             var ok = false
             try {
                 block()
@@ -101,6 +104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ok = true
             } catch (e: Exception) {
                 message = e.message ?: "Could not save"
+                lastError = message
             } finally {
                 busy = false
             }

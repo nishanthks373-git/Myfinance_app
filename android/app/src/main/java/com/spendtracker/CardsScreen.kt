@@ -263,10 +263,23 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
     val nameTaken = existing == null && s.rewards.any { it.name.equals(name.trim(), ignoreCase = true) }
     val valid = name.isNotBlank() && pct != null && pct >= 0.0 && pct <= 100.0 && !nameTaken && limitsOk
 
+    val monthLabel = java.time.YearMonth.now().format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+    fun applyScope(scope: String) {
+        vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, false, scope) { ok ->
+            if (ok) onDismiss()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!vm.busy) onDismiss() },
-        title = { Text(if (existing == null) "Add payment method" else "Edit return %") },
-        text = {
+        title = { Text(if (confirmScope) "Apply this change to…" else if (existing == null) "Add payment method" else "Edit return %") },
+        text = if (confirmScope) ({
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Going forward: from $monthLabel onward. Earlier months keep their old rate and limits.")
+                Text("All history: every month, past and future, is recalculated with the new rate and limits.")
+                vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            }
+        }) else ({
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it }, label = { Text("Method name") },
@@ -304,44 +317,29 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                     }
                 }
                 if (nameTaken) Text("A method with this name already exists.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
-        },
-        confirmButton = {
+        }),
+        confirmButton = if (confirmScope) ({
+            Column(horizontalAlignment = Alignment.End) {
+                PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { applyScope("forward") }
+                TextButton(onClick = { applyScope("all") }, enabled = !vm.busy) { Text("All history") }
+            }
+        }) else ({
             PrimaryButton(
                 if (vm.busy) "Saving…" else if (existing == null) "Add to sheet" else "Update in sheet",
                 enabled = valid && !vm.busy,
             ) {
                 if (existing == null) {
                     vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, true, "all") { ok -> if (ok) onDismiss() }
-                } else confirmScope = true
+                } else { vm.lastError = null; confirmScope = true }
             }
+        }),
+        dismissButton = {
+            if (confirmScope) TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") }
+            else TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") } },
     )
-
-    if (confirmScope && existing != null) {
-        val monthLabel = java.time.YearMonth.now().format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
-        fun apply(scope: String) = vm.setRate(name.trim(), pct!! / 100.0, txn?.takeIf { it > 0 }, monthly?.takeIf { it > 0 }, false, scope) { ok ->
-            confirmScope = false; if (ok) onDismiss()
-        }
-        AlertDialog(
-            onDismissRequest = { if (!vm.busy) confirmScope = false },
-            title = { Text("Apply this change to…") },
-            text = {
-                Text(
-                    "Going forward: from $monthLabel onward. Earlier months keep their old rate and limits.\n\n" +
-                        "All history: every month, past and future, is recalculated with the new rate and limits.",
-                )
-            },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { apply("forward") }
-                    TextButton(onClick = { apply("all") }, enabled = !vm.busy) { Text("All history") }
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") } },
-        )
-    }
 }
 
 @Composable
