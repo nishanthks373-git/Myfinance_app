@@ -278,6 +278,10 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 Text("Going forward: from $monthLabel onward. Earlier months keep their old rate and limits.")
                 Text("All history: every month, past and future, is recalculated with the new rate and limits.")
                 vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                Spacer(Modifier.height(4.dp))
+                PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { applyScope("forward") }
+                OutlinedButton(onClick = { applyScope("all") }, enabled = !vm.busy) { Text("All history") }
+                TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") }
             }
         }) else ({
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -320,12 +324,7 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             }
         }),
-        confirmButton = if (confirmScope) ({
-            Column(horizontalAlignment = Alignment.End) {
-                PrimaryButton(if (vm.busy) "Saving…" else "Going forward ($monthLabel →)", enabled = !vm.busy) { applyScope("forward") }
-                TextButton(onClick = { applyScope("all") }, enabled = !vm.busy) { Text("All history") }
-            }
-        }) else ({
+        confirmButton = if (confirmScope) ({}) else ({
             PrimaryButton(
                 if (vm.busy) "Saving…" else if (existing == null) "Add to sheet" else "Update in sheet",
                 enabled = valid && !vm.busy,
@@ -335,10 +334,9 @@ private fun RateDialog(vm: AppViewModel, existing: Reward?, onDismiss: () -> Uni
                 } else { vm.lastError = null; confirmScope = true }
             }
         }),
-        dismissButton = {
-            if (confirmScope) TextButton(onClick = { confirmScope = false }, enabled = !vm.busy) { Text("Back") }
-            else TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") }
-        },
+        dismissButton = if (confirmScope) null else ({
+            TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") }
+        }),
     )
 }
 
