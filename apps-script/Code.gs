@@ -152,7 +152,7 @@ function getState_(month) {
   // Monthly Expenses
   const es = ss.getSheetByName(EXP);
   const eLast = lastDataRow_(es, 1);
-  const eVals = es.getRange(1, 1, eLast, 9).getValues();
+  const eVals = es.getRange(1, 1, eLast, 10).getValues();
   const expenses = [];
   const paidBy = {};
   const utilitySeen = {};
@@ -165,14 +165,15 @@ function getState_(month) {
     if (!mk || !(r[0] instanceof Date)) continue;       // skips headers / blank rows
     months[mk] = true;
     const util = String(r[1]).trim();
-    (expByMonth[mk] = expByMonth[mk] || []).push(util);
+    const oneTime = String(r[9]).trim().toLowerCase() === 'yes';
+    if (!oneTime) (expByMonth[mk] = expByMonth[mk] || []).push(util);   // "only this month" items are not templates
     if (r[2] !== '') paidBy[String(r[2]).trim()] = true;
     if (util && !utilitySeen[util]) { utilitySeen[util] = true; utilities.push(util); }
     if (mk === month) {
       expenses.push({
         row: i + 1, utility: util, paidBy: String(r[2]), paidOn: dayStr_(r[3]),
         amount: num_(r[4]), mode: String(r[5]), rate: num_(r[6]), adhoc: num_(r[7]) || 0,
-        actual: num_(r[8]),
+        actual: num_(r[8]), oneTime: oneTime,
       });
     }
   }
@@ -248,7 +249,7 @@ function getState_(month) {
 /* ---------- new-month scaffolding ---------- */
 
 /** Copies the latest month's block of rows (incl. formulas) to a new month. */
-function ensureBlock_(sh, ncols, month, resetFrom, resetTo, extraReset) {
+function ensureBlock_(sh, ncols, month, resetFrom, resetTo, extraReset, skipCol) {
   const last = lastDataRow_(sh, 1);
   const vals = sh.getRange(1, 1, last, 1).getValues();
   let latestKey = '', latestTs = -1;
@@ -262,13 +263,25 @@ function ensureBlock_(sh, ncols, month, resetFrom, resetTo, extraReset) {
   }
   if (!latestKey) throw new Error('No template rows found in ' + sh.getName());
 
-  const rows = [];
+  let rows = [];
   for (let i = 0; i < vals.length; i++) if (monthKey_(vals[i][0]) === latestKey && vals[i][0] instanceof Date) rows.push(i + 1);
-  const first = rows[0], count = rows.length;
+  if (skipCol) {                                        // rows flagged "Yes" (only this month) are not carried over
+    const flags = sh.getRange(1, skipCol, last, 1).getValues();
+    const kept = rows.filter(r => String(flags[r - 1][0]).trim().toLowerCase() !== 'yes');
+    if (kept.length) rows = kept;
+  }
+  const count = rows.length;
   const dest = last + 1;
   if (dest + count - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), count + 20);
 
-  sh.getRange(first, 1, count, ncols).copyTo(sh.getRange(dest, 1, count, ncols));
+  // copy in runs of consecutive rows
+  let runStart = 0;
+  for (let k = 1; k <= count; k++) {
+    if (k === count || rows[k] !== rows[k - 1] + 1) {
+      sh.getRange(rows[runStart], 1, k - runStart, ncols).copyTo(sh.getRange(dest + runStart, 1, k - runStart, ncols));
+      runStart = k;
+    }
+  }
   sh.getRange(dest, 1, count, 1).setValue(monthToDate_(month));
   // clear user-entered inputs so the new month starts "unpaid"
   sh.getRange(dest, resetFrom, count, resetTo - resetFrom + 1).clearContent();
@@ -285,7 +298,7 @@ function markExpense_(req) {
   if (!req.mode) throw new Error('Payment mode is required');
   if (!req.utility || !String(req.utility).trim()) throw new Error('Item name is required');
 
-  ensureBlock_(sh, 9, req.month, 4, 6);                 // Paid On, Amount, Payment mode cleared (C = Paid By kept)
+  ensureBlock_(sh, 9, req.month, 4, 6, 0, 10);                 // Paid On, Amount, Payment mode cleared (C = Paid By kept)
 
   const last = lastDataRow_(sh, 1);
   const a = sh.getRange(1, 1, last, 2).getValues();
@@ -320,6 +333,11 @@ function markExpense_(req) {
   sh.getRange(target, 5).setValue(Number(req.amount));
   sh.getRange(target, 6).setValue(req.mode);
   if (req.adhoc != null) sh.getRange(target, 8).setValue(Number(req.adhoc));
+  if (req.oneTime != null) {                            // column J: "Yes" = only this month, not copied to the next month
+    if (String(sh.getRange(2, 10).getValue()).trim() === '') sh.getRange(2, 10).setValue('Only this month');
+    const jc = sh.getRange(target, 10);
+    if (req.oneTime) jc.setValue('Yes'); else jc.clearContent();
+  }
   SpreadsheetApp.flush();
   return { ok: true, row: target };
 }

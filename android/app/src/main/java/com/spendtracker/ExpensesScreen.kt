@@ -18,7 +18,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -130,7 +132,8 @@ private fun ExpenseRow(e: Expense, notNeeded: Boolean, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(e.utility.trim(), fontWeight = FontWeight.Bold)
                 Text(
-                    if (e.isPaid) "${e.paidBy} · ${e.paidOn} · ${e.mode}" else if (notNeeded) "No bill this month" else "Tap to mark paid",
+                    (if (e.isPaid) "${e.paidBy} · ${e.paidOn} · ${e.mode}" else if (notNeeded) "No bill this month" else "Tap to mark paid") +
+                        (if (e.oneTime) " · This month only" else ""),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -162,6 +165,7 @@ private fun ExpenseDialog(vm: AppViewModel, item: Expense?, isNew: Boolean, onDi
     }
     var amountText by remember { mutableStateOf(item?.amount?.let { plain(it) } ?: "") }
     var mode by remember { mutableStateOf(item?.mode ?: "") }
+    var oneTime by remember { mutableStateOf(item?.oneTime ?: false) }
     var adhocText by remember { mutableStateOf(item?.adhoc?.takeIf { it != 0.0 }?.let { plain(it) } ?: "") }
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -226,6 +230,19 @@ private fun ExpenseDialog(vm: AppViewModel, item: Expense?, isNew: Boolean, onDi
                         color = Brand.Green, fontWeight = FontWeight.SemiBold,
                     )
                 }
+                Row(
+                    Modifier.fillMaxWidth().clickable { oneTime = !oneTime },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = oneTime, onCheckedChange = { oneTime = it })
+                    Column {
+                        Text("Only for this month", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Won't be added to next month's list. Leave unticked for a regular monthly expense.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -233,7 +250,7 @@ private fun ExpenseDialog(vm: AppViewModel, item: Expense?, isNew: Boolean, onDi
                 vm.markExpense(
                     row = item?.row ?: -1, origUtility = item?.utility ?: "", utility = utility.trim(),
                     paidBy = paidBy, paidOn = date, amount = amount!!, mode = mode, adhoc = adhoc ?: 0.0,
-                    createIfMissing = isNew,
+                    createIfMissing = isNew, oneTime = oneTime,
                 ) { ok -> if (ok) onDismiss() }
             }
         },

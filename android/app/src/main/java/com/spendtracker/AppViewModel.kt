@@ -115,11 +115,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun markExpense(
         row: Int, origUtility: String, utility: String, paidBy: String, paidOn: String,
-        amount: Double, mode: String, adhoc: Double, createIfMissing: Boolean, onResult: (Boolean) -> Unit,
+        amount: Double, mode: String, adhoc: Double, createIfMissing: Boolean, oneTime: Boolean, onResult: (Boolean) -> Unit,
     ) = act("Saved to your sheet", onResult) {
         Api.markExpense(
             scriptUrl, token, month.toString(), row, origUtility, utility, paidBy, paidOn,
-            amount, mode, adhoc, createIfMissing,
+            amount, mode, adhoc, createIfMissing, oneTime,
         )
         prefs.edit().putString("lastPaidBy", paidBy).apply()
     }

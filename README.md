@@ -73,3 +73,6 @@ Starting a new month: the first payment you mark copies the previous month's blo
 
 ## Return limits (optional)
 In Cards → Rates, each payment method can have a *max return per transaction* and/or a *max return per month* (sheet: Rewards columns C and D). Blank = no limit. Per-transaction caps the base return of each payment (extra reward is added on top); the monthly limit caps the method's total for the month and replaces the old built-in ₹2000 cap for HDFC Rewards Debit/Debit2 once set.
+
+## Only for this month
+Any expense can be ticked 'Only for this month' (also when adding). It is stored in Monthly Expenses column J (Yes) and is not copied when the next month is created.

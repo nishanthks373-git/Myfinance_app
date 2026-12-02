@@ -15,6 +15,7 @@ data class Expense(
     val rate: Double?,
     val adhoc: Double,
     val actual: Double?,
+    val oneTime: Boolean = false,      // "only this month": not copied to next month
 ) {
     val isPaid: Boolean get() = amount != null && mode.isNotBlank()
 }

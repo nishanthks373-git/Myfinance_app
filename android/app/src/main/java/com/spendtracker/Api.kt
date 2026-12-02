@@ -57,14 +57,14 @@ object Api {
     /** Mark a payment or edit an existing row (row > 0 edits exactly that row). */
     suspend fun markExpense(
         url: String, token: String, month: String, row: Int, origUtility: String, utility: String,
-        paidBy: String, paidOn: String, amount: Double, mode: String, adhoc: Double, createIfMissing: Boolean,
+        paidBy: String, paidOn: String, amount: Double, mode: String, adhoc: Double, createIfMissing: Boolean, oneTime: Boolean,
     ) {
         call(
             url,
             req(token, "markExpense").put("month", month).put("row", row).put("origUtility", origUtility)
                 .put("utility", utility).put("paidBy", paidBy).put("paidOn", paidOn)
                 .put("amount", amount).put("mode", mode).put("adhoc", adhoc)
-                .put("createIfMissing", createIfMissing),
+                .put("createIfMissing", createIfMissing).put("oneTime", oneTime),
         )
     }
 
@@ -125,7 +125,7 @@ object Api {
             Expense(
                 row = it.getInt("row"), utility = it.optString("utility"), paidBy = it.optString("paidBy"),
                 paidOn = it.optString("paidOn"), amount = it.dbl("amount"), mode = it.optString("mode"),
-                rate = it.dbl("rate"), adhoc = it.dbl("adhoc") ?: 0.0, actual = it.dbl("actual"),
+                rate = it.dbl("rate"), adhoc = it.dbl("adhoc") ?: 0.0, actual = it.dbl("actual"), oneTime = it.optBoolean("oneTime", false),
             )
         }
         val bills = j.getJSONArray("ccBills").objs().map {
