@@ -95,6 +95,20 @@ object Api {
         call(url, req(token, "updateCardField").put("card", card).put("field", field).put("value", value))
     }
 
+    /** Adds a credit card to the Card list, the due-date table and this month's CC bill tab. */
+    suspend fun addCard(
+        url: String, token: String, month: String, name: String, fields: Map<String, String>,
+        billDate: String, dueDate: String, limit: Double?,
+    ) {
+        val f = JSONObject()
+        fields.forEach { (k, v) -> f.put(k, v) }
+        call(
+            url,
+            req(token, "addCard").put("month", month).put("name", name).put("fields", f)
+                .put("billDate", billDate).put("dueDate", dueDate).put("limit", limit ?: JSONObject.NULL),
+        )
+    }
+
     suspend fun updateDue(
         url: String, token: String, card: String, billDate: String, dueDate: String, limit: Double?,
     ) {

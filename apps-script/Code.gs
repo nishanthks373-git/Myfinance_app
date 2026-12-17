@@ -43,6 +43,7 @@ function doPost(e) {
         case 'setRate':         return json_(setRate_(req));
         case 'updateCardField': return json_(updateCardField_(req));
         case 'updateDue':       return json_(updateDue_(req));
+        case 'addCard':         return json_(addCard_(req));
         default:                return json_({ ok: false, error: 'Unknown action: ' + req.action });
       }
     } finally {
@@ -496,6 +497,92 @@ function updateCardField_(req) {
   if (value === '') cell.clearContent(); else cell.setValue(value);
   SpreadsheetApp.flush();
   return { ok: true, row: target };
+}
+
+/**
+ * Adds a new credit card in one go:
+ *  - Card list tab   : a new row (name + the optional benefit columns)
+ *  - Due-date table  : a new row (name + optional bill date, due date, limit)
+ *  - CC bill tab     : a pending bill row in req.month
+ * req: name, month 'yyyy-MM', fields {headerName: text}, billDate?, dueDate?, limit?
+ */
+function addCard_(req) {
+  const ss = SpreadsheetApp.getActive();
+  const name = String(req.name || '').trim();
+  if (!name) throw new Error('Card name is required');
+  if (name.length > 80) throw new Error('Card name is too long');
+  if (name === 'Credit Card') throw new Error('Choose a different card name');
+  if (!/^\d{4}-\d{2}$/.test(String(req.month || ''))) throw new Error('Month is required');
+  let limit = null;
+  if (req.limit !== null && req.limit !== undefined && req.limit !== '') {
+    limit = Number(req.limit);
+    if (isNaN(limit) || limit < 0) throw new Error('Card limit must be a number');
+  }
+
+  const cs = ss.getSheetByName(CARDS);
+  const vals = cs.getDataRange().getValues();
+  const header = vals[0].map(String);
+  let lastCardRow = 1;
+  let seenDues = false;
+  for (let i = 1; i < vals.length; i++) {
+    const first = String(vals[i][0]).trim();
+    if (first === 'Credit Card') { seenDues = true; continue; }
+    if (first === '') continue;
+    if (first.toLowerCase() === name.toLowerCase()) throw new Error('A card called "' + first + '" already exists');
+    if (!seenDues) lastCardRow = i + 1;
+  }
+
+  // 1) Card list row
+  cs.insertRowAfter(lastCardRow);
+  const cr = lastCardRow + 1;
+  cs.getRange(lastCardRow, 1, 1, header.length).copyTo(cs.getRange(cr, 1, 1, header.length), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  cs.getRange(cr, 1, 1, header.length).clearContent();
+  cs.getRange(cr, 1).setValue(name);
+  const fields = req.fields || {};
+  for (let c = 1; c < header.length; c++) {
+    const v = fields[header[c]];
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      if (String(v).length > 500) throw new Error('Value is too long: ' + header[c]);
+      cs.getRange(cr, c + 1).setValue(String(v).trim());
+    }
+  }
+
+  // 2) Due-date table row (appended after the last row of the table)
+  const dueLast = lastDataRow_(cs, 1);
+  const dr = dueLast + 1;
+  if (dr > cs.getMaxRows()) cs.insertRowsAfter(cs.getMaxRows(), 5);
+  cs.getRange(dueLast, 1, 1, 4).copyTo(cs.getRange(dr, 1, 1, 4), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  cs.getRange(dr, 1).setValue(name);
+  if (String(req.billDate || '').trim() !== '') cs.getRange(dr, 2).setValue(String(req.billDate).trim());
+  if (String(req.dueDate || '').trim() !== '') cs.getRange(dr, 3).setValue(String(req.dueDate).trim());
+  if (limit !== null) cs.getRange(dr, 4).setValue(limit);
+
+  // 3) CC bill row for the month (pending, formulas copied from the month's last row)
+  const bs = ss.getSheetByName(BILL);
+  const hasAdhoc = billHasAdhoc_(bs);
+  const ncols = hasAdhoc ? 7 : 6;
+  ensureBlock_(bs, ncols, req.month, 3, 4, hasAdhoc ? 7 : 0);
+  const last = lastDataRow_(bs, 1);
+  const a = bs.getRange(1, 1, last, 2).getValues();
+  let lastOfMonth = -1;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i][0] instanceof Date && monthKey_(a[i][0]) === req.month) {
+      lastOfMonth = i + 1;
+      if (String(a[i][1]).trim().toLowerCase() === name.toLowerCase()) lastOfMonth = -2;
+    }
+    if (lastOfMonth === -2) break;
+  }
+  if (lastOfMonth > 0) {
+    bs.insertRowAfter(lastOfMonth);
+    const br = lastOfMonth + 1;
+    bs.getRange(lastOfMonth, 1, 1, ncols).copyTo(bs.getRange(br, 1, 1, ncols));
+    bs.getRange(br, 3, 1, 2).clearContent();            // Bill Amount + Payment method
+    if (hasAdhoc) bs.getRange(br, 7).clearContent();
+    bs.getRange(br, 1).setValue(monthToDate_(req.month));
+    bs.getRange(br, 2).setValue(name);
+  }
+  SpreadsheetApp.flush();
+  return { ok: true, row: cr };
 }
 
 function updateDue_(req) {

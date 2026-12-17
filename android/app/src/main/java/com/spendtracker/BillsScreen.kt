@@ -15,13 +15,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +43,7 @@ private fun billReward(b: CcBill): Double =
 @Composable
 fun BillsScreen(vm: AppViewModel) {
     var editing by remember { mutableStateOf<CcBill?>(null) }
+    var addingCard by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(0) }   // 0 all, 1 paid, 2 pending
 
     Column(Modifier.fillMaxSize()) {
@@ -73,6 +79,13 @@ fun BillsScreen(vm: AppViewModel) {
                             Stat("Rewards", inr(paid.sumOf { billReward(it) }), Brand.Green)
                             Stat("Not paid", pending.size.toString(), Brand.Amber)
                         }
+                    }
+                }
+                item {
+                    Button(onClick = { addingCard = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add credit card")
                     }
                 }
                 item {
@@ -123,6 +136,71 @@ fun BillsScreen(vm: AppViewModel) {
     }
 
     editing?.let { BillDialog(vm, it) { editing = null } }
+    if (addingCard) AddCardDialog(vm) { addingCard = false }
+}
+
+@Composable
+private fun AddCardDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val s = vm.state ?: return
+    var name by remember { mutableStateOf("") }
+    var billDate by remember { mutableStateOf("") }
+    var dueDate by remember { mutableStateOf("") }
+    var limitText by remember { mutableStateOf("") }
+    // One optional field per column of the Card list tab (after the card name), so it follows your sheet.
+    val headers = s.cardHeader.drop(1).filter { it.isNotBlank() }
+    val values = remember { mutableStateMapOf<String, String>() }
+
+    val trimmed = name.trim()
+    val taken = trimmed.isNotEmpty() && (s.dues.any { it.card.equals(trimmed, true) } || s.cards.any { it.firstOrNull()?.trim().equals(trimmed, true) })
+    val limit = if (limitText.isBlank()) null else limitText.toDoubleOrNull()
+    val valid = trimmed.isNotEmpty() && !taken && (limitText.isBlank() || limit != null)
+
+    AlertDialog(
+        onDismissRequest = { if (!vm.busy) onDismiss() },
+        title = { Text("Add credit card") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, label = { Text("Card name") },
+                    singleLine = true, isError = taken, modifier = Modifier.fillMaxWidth(),
+                )
+                if (taken) Text("A card with this name already exists.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                Text("Everything below is optional.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Due dates", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = billDate, onValueChange = { billDate = it }, label = { Text("Bill date (e.g. 3rd)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = dueDate, onValueChange = { dueDate = it }, label = { Text("Due date (e.g. 18th or 2nd next month)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = limitText, onValueChange = { limitText = it }, label = { Text("Card limit (₹)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Card details & rewards", fontWeight = FontWeight.SemiBold)
+                headers.forEach { h ->
+                    OutlinedTextField(
+                        value = values[h] ?: "", onValueChange = { values[h] = it }, label = { Text(h) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text(
+                    "The card is added to your Card list, the due-date list and this month's card bills (as not paid).",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                vm.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            PrimaryButton(if (vm.busy) "Saving…" else "Add card", enabled = valid && !vm.busy) {
+                vm.addCard(trimmed, values.filterValues { it.isNotBlank() }, billDate.trim(), dueDate.trim(), limit) { ok -> if (ok) onDismiss() }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !vm.busy) { Text("Cancel") } },
+    )
 }
 
 @Composable

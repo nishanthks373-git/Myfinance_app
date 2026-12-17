@@ -149,6 +149,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Api.updateCardField(scriptUrl, token, card, field, value)
         }
 
+    fun addCard(
+        name: String, fields: Map<String, String>, billDate: String, dueDate: String, limit: Double?,
+        onResult: (Boolean) -> Unit,
+    ) = act("Card added to your sheet", onResult) {
+        Api.addCard(scriptUrl, token, month.toString(), name, fields, billDate, dueDate, limit)
+    }
+
     fun editDue(card: String, billDate: String, dueDate: String, limit: Double?, onResult: (Boolean) -> Unit) =
         act("Updated in your sheet", onResult) {
             Api.updateDue(scriptUrl, token, card, billDate, dueDate, limit)
