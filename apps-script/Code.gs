@@ -39,6 +39,7 @@ function doPost(e) {
         case 'markExpense':     return json_(markExpense_(req));
         case 'clearExpense':    return json_(clearExpense_(req));
         case 'markCCBill':      return json_(markCCBill_(req));
+        case 'markCCBillSplit': return json_(markCCBillSplit_(req));
         case 'clearBill':       return json_(clearBill_(req));
         case 'setRate':         return json_(setRate_(req));
         case 'updateCardField': return json_(updateCardField_(req));
@@ -395,18 +396,104 @@ function markCCBill_(req) {
   if (hasAdhoc) {
     if (adhoc !== 0) sh.getRange(target, 7).setValue(adhoc); else sh.getRange(target, 7).clearContent();
   }
+  // If this bill was previously split over several methods, the extra rows are no longer needed.
+  const rowsNow = billRows_(sh, req.month, String(req.card));
+  if (rowsNow.length > 1 && rowsNow.indexOf(target) >= 0) {
+    const above = rowsNow.filter(r => r < target).length;
+    rowsNow.filter(r => r !== target).sort((x, y) => y - x).forEach(r => sh.deleteRow(r));
+    target -= above;
+  }
   SpreadsheetApp.flush();
   return { ok: true, row: target };
+}
+
+/** Row numbers (ascending) of a card's bill rows in a month. */
+function billRows_(sh, month, card) {
+  const last = lastDataRow_(sh, 1);
+  const a = sh.getRange(1, 1, last, 2).getValues();
+  const out = [];
+  const want = String(card).trim().toLowerCase();
+  for (let i = 0; i < a.length; i++) {
+    if (a[i][0] instanceof Date && monthKey_(a[i][0]) === month && String(a[i][1]).trim().toLowerCase() === want) out.push(i + 1);
+  }
+  return out;
+}
+
+/**
+ * Pays one card's bill with several payment methods. The bill becomes one CC bill row per method
+ * (amount = that method's share), so every formula and the Monthly Returns total keep working.
+ * req: month, card, parts [{method, amount}] (2+; they define the bill total), adhoc? (kept on the first row)
+ */
+function markCCBillSplit_(req) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(BILL);
+  const card = String(req.card || '').trim();
+  const parts = Array.isArray(req.parts) ? req.parts : [];
+  if (!card) throw new Error('Card is required');
+  if (parts.length < 2) throw new Error('Pick at least two payment methods to split a bill');
+  if (parts.length > 8) throw new Error('Too many payment methods');
+  const seen = {};
+  parts.forEach(p => {
+    const m = String(p.method || '').trim();
+    if (!m) throw new Error('Payment method is required');
+    if (seen[m.toLowerCase()]) throw new Error('Each payment method can be used once');
+    seen[m.toLowerCase()] = true;
+    if (!(Number(p.amount) > 0)) throw new Error('Enter an amount for ' + m);
+  });
+  const adhoc = Number(req.adhoc) || 0;
+  if (adhoc !== 0) ensureBillAdhoc_(sh);
+  const hasAdhoc = billHasAdhoc_(sh);
+  const ncols = hasAdhoc ? 7 : 6;
+  ensureBlock_(sh, ncols, req.month, 3, 4, hasAdhoc ? 7 : 0);
+
+  let rows = billRows_(sh, req.month, card);
+  if (!rows.length) {                                   // card not in that month's block yet
+    const last = lastDataRow_(sh, 1);
+    const a = sh.getRange(1, 1, last, 1).getValues();
+    let lastOfMonth = -1;
+    for (let i = 0; i < a.length; i++) if (a[i][0] instanceof Date && monthKey_(a[i][0]) === req.month) lastOfMonth = i + 1;
+    sh.insertRowAfter(lastOfMonth);
+    sh.getRange(lastOfMonth, 1, 1, ncols).copyTo(sh.getRange(lastOfMonth + 1, 1, 1, ncols));
+    sh.getRange(lastOfMonth + 1, 3, 1, 2).clearContent();
+    if (hasAdhoc) sh.getRange(lastOfMonth + 1, 7).clearContent();
+    sh.getRange(lastOfMonth + 1, 1).setValue(monthToDate_(req.month));
+    sh.getRange(lastOfMonth + 1, 2).setValue(card);
+    rows = [lastOfMonth + 1];
+  }
+  // too many rows (was split into more parts before): remove the extras from the bottom
+  while (rows.length > parts.length) sh.deleteRow(rows.pop());
+  // too few: add rows right after the card's last row, formulas copied from its first row
+  while (rows.length < parts.length) {
+    const after = rows[rows.length - 1];
+    sh.insertRowAfter(after);
+    sh.getRange(rows[0], 1, 1, ncols).copyTo(sh.getRange(after + 1, 1, 1, ncols));
+    sh.getRange(after + 1, 3, 1, 2).clearContent();
+    if (hasAdhoc) sh.getRange(after + 1, 7).clearContent();
+    sh.getRange(after + 1, 1).setValue(monthToDate_(req.month));
+    sh.getRange(after + 1, 2).setValue(card);
+    rows.push(after + 1);
+  }
+  parts.forEach((p, i) => {
+    sh.getRange(rows[i], 3).setValue(Number(p.amount));
+    sh.getRange(rows[i], 4).setValue(String(p.method).trim());
+    if (hasAdhoc) {
+      if (i === 0 && adhoc !== 0) sh.getRange(rows[i], 7).setValue(adhoc); else sh.getRange(rows[i], 7).clearContent();
+    }
+  });
+  SpreadsheetApp.flush();
+  return { ok: true, row: rows[0], rows: rows };
 }
 
 function clearBill_(req) {
   // req: month, row, card. Clears Bill Amount + Payment method only.
   const sh = SpreadsheetApp.getActive().getSheetByName(BILL);
   validateRow_(sh, req.row, req.month, req.card);
-  sh.getRange(req.row, 3, 1, 2).clearContent();
-  if (billHasAdhoc_(sh)) sh.getRange(req.row, 7).clearContent();
+  const rows = billRows_(sh, req.month, String(req.card));
+  const first = rows.length ? rows[0] : req.row;
+  rows.filter(r => r !== first).sort((x, y) => y - x).forEach(r => sh.deleteRow(r));   // split rows collapse back to one
+  sh.getRange(first, 3, 1, 2).clearContent();
+  if (billHasAdhoc_(sh)) sh.getRange(first, 7).clearContent();
   SpreadsheetApp.flush();
-  return { ok: true, row: req.row };
+  return { ok: true, row: first };
 }
 
 /* ---------- payment-method rates (Rewards tab) ---------- */

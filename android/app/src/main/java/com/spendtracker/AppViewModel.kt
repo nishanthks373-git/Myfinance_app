@@ -134,6 +134,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Api.markBill(scriptUrl, token, month.toString(), row, card, amount, method, adhoc)
         }
 
+    fun markBillSplit(card: String, parts: List<Pair<String, Double>>, adhoc: Double, onResult: (Boolean) -> Unit) =
+        act("Saved to your sheet", onResult) {
+            Api.markBillSplit(scriptUrl, token, month.toString(), card, parts, adhoc)
+        }
+
     fun clearBill(row: Int, card: String, onResult: (Boolean) -> Unit) =
         act("Bill cleared in your sheet", onResult) {
             Api.clearBill(scriptUrl, token, month.toString(), row, card)

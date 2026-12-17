@@ -82,6 +82,15 @@ object Api {
         )
     }
 
+    /** Pays one card's bill with several methods; parts are (method, amount) and must add up to the bill. */
+    suspend fun markBillSplit(
+        url: String, token: String, month: String, card: String, parts: List<Pair<String, Double>>, adhoc: Double,
+    ) {
+        val arr = org.json.JSONArray()
+        parts.forEach { (m, a) -> arr.put(JSONObject().put("method", m).put("amount", a)) }
+        call(url, req(token, "markCCBillSplit").put("month", month).put("card", card).put("parts", arr).put("adhoc", adhoc))
+    }
+
     suspend fun clearBill(url: String, token: String, month: String, row: Int, card: String) {
         call(url, req(token, "clearBill").put("month", month).put("row", row).put("card", card))
     }
